@@ -279,7 +279,7 @@
       inset: 0;
       width: 100%;
       height: 100%;
-      transition: transform 0.1s linear;
+      will-change: transform;
     }
 
     .compass-readout-center {
@@ -496,6 +496,9 @@
       // Application state (default location: Karlsruhe, Germany)
       const state = {
         headingDeg: 180,
+        ringAngleDeg: -180, // Continuous unwrapped angle to prevent 0°/360° spin-back
+        smoothedHeading: null,
+        hasAbsoluteSensor: false,
         latDeg: 49.0069,
         lonDeg: 8.4037,
         showLabels: true,
@@ -567,8 +570,25 @@
         return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
       }
 
-      function updateHeadingUI(deg) {
-        state.headingDeg = ((deg % 360) + 360) % 360;
+      /**
+       * Signed shortest angular delta from `from` to `to` in degrees (-180, 180].
+       */
+      function shortestDeltaDeg(from, to) {
+        return ((to - from + 540) % 360) - 180;
+      }
+
+      function updateHeadingUI(deg, immediate = false) {
+        const norm = ((deg % 360) + 360) % 360;
+        if (immediate) {
+          state.headingDeg = norm;
+          state.ringAngleDeg = -norm;
+        } else {
+          // Circular low-pass smoothing to eliminate magnetometer jitter & 0°/360° jumps
+          const delta = shortestDeltaDeg(state.headingDeg, norm);
+          state.headingDeg = ((state.headingDeg + delta) % 360 + 360) % 360;
+          state.ringAngleDeg -= delta;
+        }
+
         const rounded = Math.round(state.headingDeg) % 360;
         const idx = Math.round(rounded / 45) % 8;
 
@@ -576,7 +596,7 @@
         headingText.textContent = `${rounded}° ${cardinalsShort[idx]}`;
         compassDegNum.textContent = `${rounded}°`;
         compassCardLbl.textContent = cardinalsFull[idx];
-        compassRing.style.transform = `rotate(${-state.headingDeg}deg)`;
+        compassRing.style.transform = `rotate(${state.ringAngleDeg.toFixed(2)}deg)`;
       }
 
       function setStatus(msg) {
@@ -786,26 +806,79 @@
         requestAnimationFrame(draw);
       }
 
-      // Real Device Compass Listener (iOS webkitCompassHeading + Android absolute)
-      function onOrientation(event) {
-        let heading = null;
-        if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
-          heading = event.webkitCompassHeading;
-          state.sensorSource = 'iOS Compass';
-        } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
-          heading = (360 - event.alpha) % 360;
-          state.sensorSource = event.absolute ? 'Abs Magnetometer' : 'Device Orientation';
+      /**
+       * Circular low-pass filter + dead-band to stop magnetometer jitter
+       * and prevent bogus sudden snaps to 0° (North).
+       */
+      function applyCompassFilter(rawDeg) {
+        const norm = ((rawDeg % 360) + 360) % 360;
+        if (state.smoothedHeading === null) {
+          state.smoothedHeading = norm;
+          return norm;
         }
-        if (heading !== null) {
-          state.sensorActive = true;
-          compassDot.classList.add('live');
-          enableCompassBtn.classList.add('sensor-live');
-          compassBtnLabel.textContent = 'Compass Live';
-          updateHeadingUI(heading);
+        const diff = ((norm - state.smoothedHeading + 540) % 360) - 180;
+        // Ignore tiny noise (< 0.8°)
+        if (Math.abs(diff) < 0.8) {
+          return state.smoothedHeading;
+        }
+        // Reject impossible single-frame jumps (> 45°) toward 0° unless sustained
+        const alpha = Math.abs(diff) > 35 ? 0.08 : 0.18;
+        state.smoothedHeading = ((state.smoothedHeading + diff * alpha) % 360 + 360) % 360;
+        return state.smoothedHeading;
+      }
+
+      function stopCompass(sourceLabel) {
+        window.removeEventListener('deviceorientationabsolute', onOrientationAbsolute, true);
+        window.removeEventListener('deviceorientation', onOrientationRelative, true);
+        state.sensorActive = false;
+        state.hasAbsoluteSensor = false;
+        state.smoothedHeading = null;
+        state.sensorSource = sourceLabel || 'Manual';
+        compassDot.classList.remove('live');
+        enableCompassBtn.classList.remove('sensor-live');
+        compassBtnLabel.textContent = 'Enable Compass';
+      }
+      function handleHeadingReading(rawHeading, sourceLabel) {
+        if (rawHeading === null || Number.isNaN(rawHeading)) return;
+        // Ignore bogus exact-0 readings from uninitialized/relative sensors
+        if (sourceLabel === 'Device Orientation' && rawHeading === 0 && !state.sensorActive) {
+          return;
+        }
+        state.sensorActive = true;
+        state.sensorSource = sourceLabel;
+        compassDot.classList.add('live');
+        enableCompassBtn.classList.add('sensor-live');
+        compassBtnLabel.textContent = 'Compass Live';
+        const filtered = applyCompassFilter(rawHeading);
+        updateHeadingUI(filtered);
+      }
+
+      function onOrientationAbsolute(event) {
+        if (typeof event.alpha !== 'number' || Number.isNaN(event.alpha)) return;
+        state.hasAbsoluteSensor = true;
+        const heading = (360 - event.alpha) % 360;
+        handleHeadingReading(heading, 'Abs Magnetometer');
+      }
+
+      function onOrientationRelative(event) {
+        // Never let relative events fight an active absolute magnetometer
+        if (state.hasAbsoluteSensor) return;
+        if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
+          handleHeadingReading(event.webkitCompassHeading, 'iOS Compass');
+        } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
+          // Only accept relative event if device reports absolute === true
+          if (event.absolute) {
+            handleHeadingReading((360 - event.alpha) % 360, 'Abs Orientation');
+          }
         }
       }
 
       enableCompassBtn.addEventListener('click', async () => {
+        if (state.sensorActive) {
+          stopCompass('Manual');
+          setStatus('Compass paused. Drag the Heading slider or tap again to resume.');
+          return;
+        }
         try {
           if (typeof DeviceOrientationEvent === 'undefined') {
             setStatus('No compass sensor detected on this device. Use the Heading slider.');
@@ -818,9 +891,11 @@
               return;
             }
           }
-          window.addEventListener('deviceorientationabsolute', onOrientation, true);
-          window.addEventListener('deviceorientation', onOrientation, true);
-          setStatus('Listening for live compass sensor…');
+          state.smoothedHeading = null;
+          state.hasAbsoluteSensor = false;
+          window.addEventListener('deviceorientationabsolute', onOrientationAbsolute, true);
+          window.addEventListener('deviceorientation', onOrientationRelative, true);
+          setStatus('Listening for live compass sensor (filtered)…');
         } catch (err) {
           setStatus('Could not start compass sensor.');
         }
@@ -864,10 +939,11 @@
       });
 
       slider.addEventListener('input', (e) => {
-        state.sensorSource = 'Manual';
-        compassDot.classList.remove('live');
-        enableCompassBtn.classList.remove('sensor-live');
-        compassBtnLabel.textContent = 'Enable Compass';
+        if (state.sensorActive) {
+          stopCompass('Manual');
+        } else {
+          state.sensorSource = 'Manual';
+        }
         updateHeadingUI(Number(e.target.value));
       });
 
@@ -875,7 +951,7 @@
       window.addEventListener('resize', resize);
 
       resize();
-      updateHeadingUI(180);
+      updateHeadingUI(180, true);
       requestAnimationFrame(draw);
     })();
   </script>

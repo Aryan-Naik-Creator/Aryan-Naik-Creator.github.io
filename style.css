@@ -1,7 +1,4 @@
-/* styles.css */
-@import "./solar-system.css";
-
-/* Reset default margins/padding */
+/* style.css */
 *,
 *::before,
 *::after {
@@ -10,72 +7,79 @@
   box-sizing: border-box;
 }
 
-/* Body styling */
+#solar-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body,
+header,
+section,
+.project,
+footer,
+h1, h2, h3, p, a, span, li {
+  color: #ffffff;
+}
+
 body {
   font-family: 'Segoe UI', sans-serif;
-  background-color: transparent;
+  background-color: #02040a;
   color: #ffffff;
   line-height: 1.6;
 }
 
-/* Header section */
 header {
-  background-color: rgba(12, 24, 64, 0.65);
+  background-color: rgba(30, 144, 255, 0.22);
   color: #ffffff;
   padding: 60px 20px;
   text-align: center;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 header h1 {
   font-size: 2.5em;
   margin-bottom: 10px;
-  color: #ffffff;
 }
 
 header p {
   font-size: 1.2em;
-  color: #ffffff;
 }
 
-/* About and project sections */
-.about,
-.projects,
-.video-section {
+.about, .projects, .video-section {
   padding: 40px 20px;
   text-align: center;
-  background-color: transparent;
-  color: #ffffff;
+  background-color: rgba(5, 8, 20, 0.45);
 }
 
-/* Project cards */
 .project {
-  background-color: rgba(10, 18, 46, 0.72);
+  background-color: rgba(15, 23, 42, 0.55);
   margin: 20px auto;
   padding: 20px;
-  border: 2px solid rgba(135, 198, 255, 0.45);
+  border: 2px solid rgba(204, 228, 255, 0.45);
   border-radius: 8px;
   max-width: 600px;
-  color: #ffffff;
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
-/* Headings inside sections */
-.about h2,
-.projects h2,
-.video-section h2 {
+.about h2, .projects h2, .video-section h2 {
   font-size: 2em;
-  color: #ffffff;
+  color: #60a5fa;
   margin-bottom: 20px;
 }
 
-/* Buttons */
 button {
   margin: 8px;
   padding: 10px 20px;
   font-size: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background-color: rgba(30, 144, 255, 0.85);
+  border: none;
+  background-color: #1e90ff;
   color: #ffffff;
   border-radius: 5px;
   cursor: pointer;
@@ -83,15 +87,15 @@ button {
 }
 
 button:hover {
-  background-color: rgba(0, 91, 181, 0.95);
+  background-color: #005bb5;
 }
 
-/* Footer */
 footer {
-  background-color: rgba(12, 24, 64, 0.72);
+  background-color: rgba(30, 144, 255, 0.25);
   color: #ffffff;
   text-align: center;
   padding: 15px 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  position: relative;
+  bottom: 0;
   width: 100%;
 }

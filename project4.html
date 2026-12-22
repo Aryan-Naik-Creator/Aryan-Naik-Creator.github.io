@@ -2,40 +2,112 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Project 4 – Interactive Sky Compass</title>
   <link rel="stylesheet" href="style.css" />
   <style>
+    /* Reset & baseline fallback if style.css isn't present */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background-color: #030612;
+      color: #f8fafc;
+      line-height: 1.6;
+    }
+
+    header {
+      background: rgba(30, 144, 255, 0.22);
+      color: #ffffff;
+      padding: 48px 20px;
+      text-align: center;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    header h1 {
+      font-size: 2.2em;
+      margin-bottom: 8px;
+    }
+
+    header p {
+      font-size: 1.1em;
+      color: #dbeafe;
+    }
+
+    .about {
+      padding: 36px 20px 24px;
+      text-align: center;
+      background: rgba(5, 8, 20, 0.55);
+    }
+
+    .about h2 {
+      font-size: 1.8em;
+      color: #60a5fa;
+      margin-bottom: 12px;
+    }
+
     .about ul {
       list-style-position: inside;
       margin: 12px auto 20px;
       max-width: 520px;
+      color: #cbd5e1;
     }
 
+    button {
+      margin: 6px;
+      padding: 10px 18px;
+      font-size: 15px;
+      border: none;
+      background-color: #1e90ff;
+      color: #ffffff;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+
+    button:hover {
+      background-color: #005bb5;
+    }
+
+    /* Interactive Sky Compass Section */
     .sky-section {
-      padding: 24px 16px 48px;
-      max-width: 980px;
+      padding: 20px 16px 56px;
+      max-width: 1060px;
       margin: 0 auto;
     }
 
     .sky-box {
       position: relative;
-      border: 2px solid rgba(204, 228, 255, 0.45);
-      border-radius: 12px;
+      border: 1.5px solid rgba(186, 230, 253, 0.28);
+      border-radius: 16px;
       overflow: hidden;
       background: #030612;
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 20px 56px rgba(0, 0, 0, 0.65);
     }
 
+    /* Upgraded Sleek Glassmorphic Toolbox */
     .sky-toolbar {
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
       gap: 10px;
+      padding: 14px 16px;
+      background: linear-gradient(180deg, rgba(10, 18, 40, 0.94), rgba(6, 11, 26, 0.92));
+      border-bottom: 1px solid rgba(186, 230, 253, 0.18);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 14px;
-      background: rgba(7, 13, 33, 0.88);
-      border-bottom: 1px solid rgba(204, 228, 255, 0.22);
     }
 
     .sky-controls,
@@ -44,23 +116,140 @@
       flex-wrap: wrap;
       gap: 8px;
       align-items: center;
-      font-size: 0.92rem;
     }
 
-    .sky-box button {
+    .tb-btn {
       margin: 0;
-      padding: 7px 12px;
-      font-size: 0.88rem;
+      padding: 7px 13px;
+      font-size: 0.84rem;
+      font-weight: 500;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
     }
 
+    .tb-btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #ffffff;
+    }
+
+    .tb-btn.active {
+      background: rgba(14, 165, 233, 0.28);
+      border-color: rgba(56, 189, 248, 0.72);
+      color: #bae6fd;
+    }
+
+    .tb-btn.primary {
+      background: rgba(30, 144, 255, 0.28);
+      border-color: rgba(96, 165, 250, 0.65);
+      color: #eff6ff;
+    }
+
+    .tb-btn.sensor-live {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(52, 211, 153, 0.65);
+      color: #a7f3d0;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #94a3b8;
+      display: inline-block;
+    }
+
+    .status-dot.live {
+      background: #34d399;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.9);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    .manual-heading {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      padding: 5px 12px;
+    }
+
+    .manual-heading input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 110px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.35);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .manual-heading input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+    }
+
+    /* Telemetry pills inside toolbar */
+    .telemetry-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+    }
+
+    .tele-pill {
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 8px;
+      padding: 4px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tele-pill strong {
+      color: #e0f2fe;
+      font-weight: 600;
+    }
+
+    .sky-status-msg {
+      font-size: 0.78rem;
+      color: #93c5fd;
+      min-height: 1em;
+    }
+
+    /* Stage & Compass Dial */
     .sky-stage {
       position: relative;
       width: 100%;
-      height: 520px;
+      height: 540px;
     }
 
     .sky-box:fullscreen .sky-stage {
-      height: calc(100vh - 58px);
+      height: calc(100vh - 108px);
     }
 
     #sky-canvas {
@@ -69,52 +258,77 @@
       display: block;
     }
 
+    /* Upgraded Degree-Ring Compass Badge */
     .compass-badge {
       position: absolute;
-      top: 14px;
-      right: 14px;
-      width: 104px;
-      height: 104px;
+      top: 16px;
+      right: 16px;
+      width: 124px;
+      height: 124px;
       border-radius: 50%;
-      border: 1.5px solid rgba(186, 230, 253, 0.55);
-      background: rgba(2, 6, 23, 0.78);
+      border: 1.5px solid rgba(186, 230, 253, 0.48);
+      background: radial-gradient(circle, rgba(15, 23, 42, 0.85), rgba(2, 6, 23, 0.9));
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6), inset 0 0 18px rgba(56, 189, 248, 0.14);
       display: grid;
       place-items: center;
       pointer-events: none;
     }
 
-    .compass-needle {
-      position: relative;
-      width: 4px;
-      height: 74px;
-      transform-origin: center;
-      transition: transform 0.08s linear;
-    }
-
-    .compass-needle::before {
-      content: "N";
-      position: absolute;
-      top: -16px;
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 11px;
-      font-weight: 700;
-      color: #f87171;
-    }
-
-    .compass-needle::after {
-      content: "";
+    .compass-ring {
       position: absolute;
       inset: 0;
-      border-radius: 999px;
-      background: linear-gradient(to bottom, #f87171 0 50%, #e2e8f0 50% 100%);
+      width: 100%;
+      height: 100%;
+      transition: transform 0.1s linear;
     }
 
-    .manual-heading {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.85rem;
+    .compass-readout-center {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      line-height: 1.15;
+    }
+
+    .compass-deg {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .compass-cardinal {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #38bdf8;
+      letter-spacing: 0.08em;
+    }
+
+    .compass-lubber {
+      position: absolute;
+      top: -5px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 10px solid #f87171;
+      z-index: 3;
+    }
+
+    @media (max-width: 640px) {
+      .sky-stage {
+        height: 440px;
+      }
+      .compass-badge {
+        width: 98px;
+        height: 98px;
+        top: 10px;
+        right: 10px;
+      }
+      .manual-heading input[type="range"] {
+        width: 82px;
+      }
     }
   </style>
 </head>
@@ -132,32 +346,61 @@
       <li>Modular layout for easy expansion</li>
       <li>Hosted on GitHub Pages</li>
     </ul>
-    <a href="index.html"><button>⬅ Back to Portfolio</button></a>
+    <a href="index.html"><button type="button">⬅ Back to Portfolio</button></a>
   </section>
 
   <section class="sky-section" aria-label="Interactive Solar System and Constellation Compass">
     <div class="sky-box" id="sky-box">
+      <!-- Upgraded Glassmorphic Toolbox -->
       <div class="sky-toolbar">
-        <div class="sky-controls">
-          <button type="button" id="enable-compass-btn">Enable Compass</button>
-          <button type="button" id="fullscreen-btn">Fullscreen</button>
-          <button type="button" id="toggle-labels-btn">Toggle Labels</button>
-          <label class="manual-heading">
-            Heading
-            <input id="heading-slider" type="range" min="0" max="359" value="0" />
+        <div class="toolbar-row">
+          <div class="sky-controls">
+            <button type="button" class="tb-btn primary" id="enable-compass-btn">
+              <span class="status-dot" id="compass-dot"></span>
+              <span id="compass-btn-label">Enable Compass</span>
+            </button>
+            <button type="button" class="tb-btn" id="gps-btn">Use GPS</button>
+            <button type="button" class="tb-btn active" id="toggle-labels-btn">Labels</button>
+            <button type="button" class="tb-btn active" id="toggle-orbits-btn">Orbits</button>
+            <button type="button" class="tb-btn" id="fullscreen-btn">Fullscreen</button>
+          </div>
+
+          <label class="manual-heading" title="Rotate heading manually if no compass sensor is available">
+            <span>Heading</span>
+            <input id="heading-slider" type="range" min="0" max="359" value="180" />
           </label>
         </div>
-        <div class="sky-readout">
-          <span id="heading-text">0° N</span>
-          <span>|</span>
-          <span id="target-text">Aiming: Orion</span>
+
+        <div class="toolbar-row">
+          <div class="telemetry-strip">
+            <span class="tele-pill">Az <strong id="heading-text">180° S</strong></span>
+            <span class="tele-pill">Aim <strong id="target-text">—</strong></span>
+            <span class="tele-pill">Lat/Lon <strong id="coords-text">49.01°N, 8.40°E</strong></span>
+            <span class="tele-pill">LST <strong id="lst-text">—</strong></span>
+            <span class="tele-pill">Source <strong id="source-text">Manual</strong></span>
+          </div>
+          <span class="sky-status-msg" id="status-msg"></span>
         </div>
       </div>
 
+      <!-- Canvas Stage + Degree-Ring Compass Badge -->
       <div class="sky-stage">
         <canvas id="sky-canvas"></canvas>
+
         <div class="compass-badge" aria-hidden="true">
-          <div class="compass-needle" id="compass-needle"></div>
+          <div class="compass-lubber"></div>
+          <svg class="compass-ring" id="compass-ring" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="54" fill="none" stroke="rgba(148,163,184,0.28)" stroke-width="1" />
+            <g id="compass-ticks"></g>
+            <text x="60" y="19" text-anchor="middle" fill="#f87171" font-size="12" font-weight="700" font-family="Segoe UI, sans-serif">N</text>
+            <text x="103" y="64" text-anchor="middle" fill="#e2e8f0" font-size="10" font-weight="600" font-family="Segoe UI, sans-serif">E</text>
+            <text x="60" y="109" text-anchor="middle" fill="#e2e8f0" font-size="10" font-weight="600" font-family="Segoe UI, sans-serif">S</text>
+            <text x="17" y="64" text-anchor="middle" fill="#e2e8f0" font-size="10" font-weight="600" font-family="Segoe UI, sans-serif">W</text>
+          </svg>
+          <div class="compass-readout-center">
+            <div class="compass-deg" id="compass-deg-num">180°</div>
+            <div class="compass-cardinal" id="compass-card-lbl">SOUTH</div>
+          </div>
         </div>
       </div>
     </div>
@@ -167,79 +410,177 @@
     (function () {
       'use strict';
 
+      // DOM elements
       const skyBox = document.getElementById('sky-box');
       const canvas = document.getElementById('sky-canvas');
       const ctx = canvas.getContext('2d');
 
       const enableCompassBtn = document.getElementById('enable-compass-btn');
+      const compassDot = document.getElementById('compass-dot');
+      const compassBtnLabel = document.getElementById('compass-btn-label');
+      const gpsBtn = document.getElementById('gps-btn');
       const fullscreenBtn = document.getElementById('fullscreen-btn');
       const toggleLabelsBtn = document.getElementById('toggle-labels-btn');
+      const toggleOrbitsBtn = document.getElementById('toggle-orbits-btn');
       const slider = document.getElementById('heading-slider');
+
       const headingText = document.getElementById('heading-text');
       const targetText = document.getElementById('target-text');
-      const needle = document.getElementById('compass-needle');
+      const coordsText = document.getElementById('coords-text');
+      const lstText = document.getElementById('lst-text');
+      const sourceText = document.getElementById('source-text');
+      const statusMsg = document.getElementById('status-msg');
 
+      const compassRing = document.getElementById('compass-ring');
+      const compassTicks = document.getElementById('compass-ticks');
+      const compassDegNum = document.getElementById('compass-deg-num');
+      const compassCardLbl = document.getElementById('compass-card-lbl');
+
+      // Generate degree tick marks on the SVG compass dial
+      (function buildCompassTicks() {
+        const ns = 'http://www.w3.org/2000/svg';
+        for (let deg = 0; deg < 360; deg += 15) {
+          const rad = ((deg - 90) * Math.PI) / 180;
+          const isMajor = deg % 45 === 0;
+          const rOuter = 54;
+          const rInner = isMajor ? 46 : 50;
+          const line = document.createElementNS(ns, 'line');
+          line.setAttribute('x1', (60 + Math.cos(rad) * rInner).toFixed(2));
+          line.setAttribute('y1', (60 + Math.sin(rad) * rInner).toFixed(2));
+          line.setAttribute('x2', (60 + Math.cos(rad) * rOuter).toFixed(2));
+          line.setAttribute('y2', (60 + Math.sin(rad) * rOuter).toFixed(2));
+          line.setAttribute('stroke', deg === 0 ? '#f87171' : isMajor ? 'rgba(186,230,253,0.85)' : 'rgba(148,163,184,0.45)');
+          line.setAttribute('stroke-width', isMajor ? '1.8' : '1');
+          compassTicks.appendChild(line);
+        }
+      })();
+
+      // Astronomical constants
       const J2000_JD = 2451545.0;
       const MS_PER_DAY = 86400000;
+      const DEG2RAD = Math.PI / 180;
+      const RAD2DEG = 180 / Math.PI;
 
-      // Approximate sky bearings (degrees clockwise from North) for quick night-sky aiming
+      // Real Equatorial Coordinates (RA in hours, Dec in degrees) for major constellations
       const constellations = [
-        { name: 'Orion', bearing: 180, color: '#93c5fd', pts: [[-45, -18], [40, -14], [-25, 18], [28, 24], [0, 4]] },
-        { name: 'Taurus', bearing: 110, color: '#fde68a', pts: [[-40, -10], [0, 8], [45, -22], [20, 12]] },
-        { name: 'Gemini', bearing: 65, color: '#bae6fd', pts: [[-35, -20], [35, -16], [-25, 22], [30, 20]] },
-        { name: 'Cassiopeia', bearing: 25, color: '#f8fafc', pts: [[-48, 8], [-22, -16], [0, 4], [24, -18], [48, 12]] },
-        { name: 'Cygnus', bearing: 315, color: '#ddd6fe', pts: [[0, -35], [0, 32], [-44, -4], [44, -4]] }
+        { name: 'Orion', raHours: 5.60, decDeg: -1.2, color: '#93c5fd', pts: [[-36, -20], [32, -16], [-18, 0], [0, -2], [18, -4], [-28, 22], [30, 20]] },
+        { name: 'Taurus', raHours: 4.59, decDeg: 16.5, color: '#fde68a', pts: [[-38, -12], [0, 6], [40, -18], [18, 12]] },
+        { name: 'Gemini', raHours: 7.58, decDeg: 28.0, color: '#bae6fd', pts: [[-30, -22], [30, -18], [-22, 20], [26, 18]] },
+        { name: 'Ursa Major', raHours: 11.89, decDeg: 53.7, color: '#e2e8f0', pts: [[-42, -8], [-20, -10], [-18, 8], [-40, 10], [4, -4], [24, -8], [44, 2]] },
+        { name: 'Cassiopeia', raHours: 0.95, decDeg: 60.7, color: '#f8fafc', pts: [[-44, 6], [-20, -14], [0, 4], [22, -16], [44, 10]] },
+        { name: 'Cygnus', raHours: 20.69, decDeg: 45.3, color: '#ddd6fe', pts: [[0, -30], [0, 28], [-38, -4], [38, -4]] },
+        { name: 'Scorpius', raHours: 16.49, decDeg: -26.4, color: '#fca5a5', pts: [[-26, -18], [-10, -10], [6, 0], [18, 14], [10, 26]] }
       ];
 
+      // Real J2000.0 Orbital Elements for all 8 planets
       const planets = [
-        { name: 'Mercury', period: 87.97, orbit: 0.14, r: 3.5, color: '#a8a29e' },
-        { name: 'Venus', period: 224.7, orbit: 0.21, r: 5.2, color: '#e5c17d' },
-        { name: 'Earth', period: 365.256, orbit: 0.29, r: 6.0, color: '#3b82f6', moon: 'Moon' },
-        { name: 'Mars', period: 686.98, orbit: 0.38, r: 4.6, color: '#d96b43', moon: 'Phobos' },
-        { name: 'Jupiter', period: 4332.59, orbit: 0.54, r: 11.5, color: '#c9a67a', moon: 'Europa' },
-        { name: 'Saturn', period: 10759.2, orbit: 0.69, r: 9.8, color: '#e2cc98', moon: 'Titan' },
-        { name: 'Uranus', period: 30688.5, orbit: 0.82, r: 7.2, color: '#7dd3fc' },
-        { name: 'Neptune', period: 60195.0, orbit: 0.94, r: 7.0, color: '#4f7df3' }
+        { name: 'Mercury', aAU: 0.387, e: 0.2056, period: 87.97, L0: 252.25, peri: 77.46, orbit: 0.14, r: 3.5, color: '#a8a29e' },
+        { name: 'Venus', aAU: 0.723, e: 0.0067, period: 224.70, L0: 181.98, peri: 131.53, orbit: 0.21, r: 5.2, color: '#e5c17d' },
+        { name: 'Earth', aAU: 1.000, e: 0.0167, period: 365.256, L0: 100.46, peri: 102.95, orbit: 0.29, r: 6.2, color: '#3b82f6' },
+        { name: 'Mars', aAU: 1.524, e: 0.0934, period: 686.98, L0: 355.45, peri: 336.04, orbit: 0.38, r: 4.6, color: '#d96b43' },
+        { name: 'Jupiter', aAU: 5.204, e: 0.0489, period: 4332.59, L0: 34.40, peri: 14.75, orbit: 0.54, r: 11.5, color: '#c9a67a' },
+        { name: 'Saturn', aAU: 9.582, e: 0.0565, period: 10759.22, L0: 49.94, peri: 92.43, orbit: 0.69, r: 9.8, color: '#e2cc98', ring: true },
+        { name: 'Uranus', aAU: 19.201, e: 0.0457, period: 30688.5, L0: 313.23, peri: 170.96, orbit: 0.82, r: 7.2, color: '#7dd3fc' },
+        { name: 'Neptune', aAU: 30.047, e: 0.0113, period: 60195.0, L0: 304.88, peri: 44.97, orbit: 0.94, r: 7.0, color: '#4f7df3' }
       ];
 
+      // Background starfield
+      const stars = Array.from({ length: 140 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        s: Math.random() * 1.4 + 0.3,
+        a: Math.random() * 0.65 + 0.2,
+        p: Math.random() * Math.PI * 2
+      }));
+
+      // Application state (default location: Karlsruhe, Germany)
       const state = {
-        headingDeg: 0,
-        pitchDeg: 35,
+        headingDeg: 180,
+        latDeg: 49.0069,
+        lonDeg: 8.4037,
         showLabels: true,
+        showOrbits: true,
+        sensorActive: false,
+        sensorSource: 'Manual',
         width: 0,
         height: 0,
         dpr: Math.min(window.devicePixelRatio || 1, 2)
       };
 
-      const cardinals = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const cardinalsShort = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const cardinalsFull = ['NORTH', 'NORTH-EAST', 'EAST', 'SOUTH-EAST', 'SOUTH', 'SOUTH-WEST', 'WEST', 'NORTH-WEST'];
 
-      function formatHeading(deg) {
-        const norm = ((deg % 360) + 360) % 360;
-        const idx = Math.round(norm / 45) % 8;
-        return `${Math.round(norm)}° ${cardinals[idx]}`;
+      function getJD(unixMs) {
+        return unixMs / MS_PER_DAY + 2440587.5;
+      }
+
+      /**
+       * Compute Local Sidereal Time (LST) in degrees [0, 360) for observer longitude.
+       */
+      function getLocalSiderealTimeDeg(jd, lonDeg) {
+        const d = jd - J2000_JD;
+        const gmst = 280.46061837 + 360.98564736629 * d;
+        return ((gmst + lonDeg) % 360 + 360) % 360;
+      }
+
+      function formatLST(lstDeg) {
+        const totalHours = lstDeg / 15;
+        const h = Math.floor(totalHours);
+        const m = Math.floor((totalHours - h) * 60);
+        return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`;
+      }
+
+      /**
+       * Convert Equatorial coordinates (RA hours, Dec deg) to Horizon coordinates (Azimuth, Altitude).
+       * Azimuth is clockwise from North (0°=N, 90°=E, 180°=S, 270°=W).
+       */
+      function raDecToAltAz(raHours, decDeg, lstDeg, latDeg) {
+        const raDeg = raHours * 15;
+        const H = (((lstDeg - raDeg) % 360) + 540) % 360 - 180; // Hour angle in [-180, 180]
+        const Hrad = H * DEG2RAD;
+        const decRad = decDeg * DEG2RAD;
+        const latRad = latDeg * DEG2RAD;
+
+        const sinAlt = Math.sin(decRad) * Math.sin(latRad) + Math.cos(decRad) * Math.cos(latRad) * Math.cos(Hrad);
+        const altRad = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+
+        const y = -Math.sin(Hrad);
+        const x = Math.tan(decRad) * Math.cos(latRad) - Math.sin(latRad) * Math.cos(Hrad);
+        const azDeg = ((Math.atan2(y, x) * RAD2DEG) + 360) % 360;
+
+        return { azDeg, altDeg: altRad * RAD2DEG };
+      }
+
+      function solveKepler(M, e) {
+        let E = M;
+        for (let i = 0; i < 4; i++) {
+          E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+        }
+        return E;
       }
 
       function angularDiff(a, b) {
-        let d = Math.abs(((a - b) % 360 + 540) % 360 - 180);
-        return d;
+        return Math.abs((((a - b) % 360) + 540) % 360 - 180);
       }
 
-      function updateHeading(deg) {
-        state.headingDeg = ((deg % 360) + 360) % 360;
-        slider.value = String(Math.round(state.headingDeg));
-        headingText.textContent = formatHeading(state.headingDeg);
-        needle.style.transform = `rotate(${-state.headingDeg}deg)`;
+      function formatCoords(lat, lon) {
+        return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+      }
 
-        let best = constellations[0];
-        let bestDiff = angularDiff(state.headingDeg, best.bearing);
-        for (const c of constellations) {
-          const diff = angularDiff(state.headingDeg, c.bearing);
-          if (diff < bestDiff) {
-            best = c;
-            bestDiff = diff;
-          }
-        }
-        targetText.textContent = `Aiming: ${best.name} (${best.bearing}°)`;
+      function updateHeadingUI(deg) {
+        state.headingDeg = ((deg % 360) + 360) % 360;
+        const rounded = Math.round(state.headingDeg) % 360;
+        const idx = Math.round(rounded / 45) % 8;
+
+        slider.value = String(rounded);
+        headingText.textContent = `${rounded}° ${cardinalsShort[idx]}`;
+        compassDegNum.textContent = `${rounded}°`;
+        compassCardLbl.textContent = cardinalsFull[idx];
+        compassRing.style.transform = `rotate(${-state.headingDeg}deg)`;
+      }
+
+      function setStatus(msg) {
+        statusMsg.textContent = msg;
       }
 
       function resize() {
@@ -252,47 +593,154 @@
         ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
       }
 
-      function draw() {
-        const days = (Date.now() / MS_PER_DAY + 2440587.5) - J2000_JD;
-        const cx = state.width * 0.5;
-        const cy = state.height * 0.54;
-        const maxR = Math.min(state.width, state.height) * 0.43;
+      function draw(now) {
+        const jd = getJD(Date.now());
+        const days = jd - J2000_JD;
+        const lstDeg = getLocalSiderealTimeDeg(jd, state.lonDeg);
 
-        ctx.clearRect(0, 0, state.width, state.height);
+        lstText.textContent = formatLST(lstDeg);
+        coordsText.textContent = formatCoords(state.latDeg, state.lonDeg);
+        sourceText.textContent = state.sensorSource;
+
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.56;
+        const maxR = Math.min(state.width, state.height) * 0.40;
 
         // Background sky dome
-        const skyGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(state.width, state.height) * 0.7);
-        skyGrad.addColorStop(0, '#0c1836');
-        skyGrad.addColorStop(1, '#02040b');
+        const skyGrad = ctx.createRadialGradient(cx, cy, 12, cx, cy, Math.max(state.width, state.height) * 0.72);
+        skyGrad.addColorStop(0, '#0d1b3d');
+        skyGrad.addColorStop(0.6, '#050b1c');
+        skyGrad.addColorStop(1, '#02040a');
         ctx.fillStyle = skyGrad;
         ctx.fillRect(0, 0, state.width, state.height);
 
-        // Compass ring around Earth-centered view
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        // Twinkling stars
+        const t = now * 0.001;
+        for (const s of stars) {
+          ctx.globalAlpha = s.a * (0.72 + 0.28 * Math.sin(t * 1.4 + s.p));
+          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath();
+          ctx.arc(s.x * state.width, s.y * state.height, s.s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Compute real-time Alt/Az for every constellation and find closest to heading
+        let bestCon = null;
+        let bestScore = Infinity;
+        const conPositions = constellations.map((c) => {
+          const { azDeg, altDeg } = raDecToAltAz(c.raHours, c.decDeg, lstDeg, state.latDeg);
+          const diff = angularDiff(state.headingDeg, azDeg);
+          const visibleBonus = altDeg > 0 ? 0 : 120;
+          if (diff + visibleBonus < bestScore) {
+            bestScore = diff + visibleBonus;
+            bestCon = { name: c.name, azDeg, altDeg };
+          }
+          return { ...c, azDeg, altDeg };
+        });
+
+        if (bestCon) {
+          const altTag = bestCon.altDeg > 0 ? `${Math.round(bestCon.altDeg)}°↑` : 'below';
+          targetText.textContent = `${bestCon.name} (${Math.round(bestCon.azDeg)}°, ${altTag})`;
+        }
+
+        // Horizon constellation band across top of stage
+        for (const c of conPositions) {
+          const deltaDeg = ((c.azDeg - state.headingDeg + 540) % 360) - 180;
+          const screenX = cx + (deltaDeg / 90) * (state.width * 0.44);
+          if (screenX < -80 || screenX > state.width + 80) continue;
+          const screenY = Math.max(46, Math.min(115, 92 - c.altDeg * 0.42));
+          const isVisible = c.altDeg > 0;
+
+          ctx.save();
+          ctx.globalAlpha = isVisible ? 0.95 : 0.35;
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = isVisible ? 1.4 : 1;
+          ctx.beginPath();
+          c.pts.forEach(([dx, dy], i) => {
+            const x = screenX + dx * 0.6;
+            const y = screenY + dy * 0.5;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+
+          c.pts.forEach(([dx, dy]) => {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(screenX + dx * 0.6, screenY + dy * 0.5, isVisible ? 2 : 1.3, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          if (state.showLabels) {
+            ctx.fillStyle = c.color;
+            ctx.font = '600 11px "Segoe UI", sans-serif';
+            ctx.textAlign = 'center';
+            const altLabel = isVisible ? `${Math.round(c.altDeg)}°` : 'set';
+            ctx.fillText(`${c.name} · ${Math.round(c.azDeg)}° (${altLabel})`, screenX, screenY - 22);
+          }
+          ctx.restore();
+        }
+
+        // Subtle outer azimuth ring around Solar System
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Sun at center
-        ctx.fillStyle = '#fbbf24';
+        // Sun glow & body
+        const sunGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 42);
+        sunGlow.addColorStop(0, 'rgba(251, 191, 36, 0.85)');
+        sunGlow.addColorStop(0.45, 'rgba(245, 158, 11, 0.25)');
+        sunGlow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = sunGlow;
         ctx.beginPath();
-        ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 42, 0, Math.PI * 2);
         ctx.fill();
 
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Planets using J2000.0 Keplerian mean longitude & eccentricity
         let earthPos = { x: cx, y: cy + maxR * 0.29 };
-
-        // Orbits & planets
         for (const p of planets) {
-          const r = maxR * p.orbit;
-          const angle = (days / p.period) * Math.PI * 2;
-          const px = cx + Math.cos(angle) * r;
-          const py = cy + Math.sin(angle) * r;
+          const a = maxR * p.orbit;
+          const b = a * Math.sqrt(1 - p.e * p.e);
+          const periRad = p.peri * DEG2RAD;
+          const M = ((p.L0 - p.peri) + (days / p.period) * 360) * DEG2RAD;
+          const E = solveKepler(M, p.e);
 
-          ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-          ctx.beginPath();
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.stroke();
+          const lx = a * (Math.cos(E) - p.e);
+          const ly = b * Math.sin(E);
+          const px = cx + lx * Math.cos(-periRad) - ly * Math.sin(-periRad);
+          const py = cy + lx * Math.sin(-periRad) + ly * Math.cos(-periRad);
+
+          if (state.showOrbits) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(-periRad);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.ellipse(-a * p.e, 0, a, b, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          if (p.ring) {
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(-0.42);
+            ctx.strokeStyle = 'rgba(226, 204, 152, 0.6)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.r * 2.1, p.r * 0.62, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
 
           ctx.fillStyle = p.color;
           ctx.beginPath();
@@ -316,76 +764,95 @@
           }
 
           if (state.showLabels) {
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = '#f8fafc';
             ctx.font = '600 11px "Segoe UI", sans-serif';
             ctx.fillText(p.name, px + p.r + 5, py - 3);
           }
         }
 
-        // Earth-referenced pointing ray toward current device heading
-        const rayRad = ((state.headingDeg - 90) * Math.PI) / 180;
+        // Earth-referenced compass sightline ray
+        const rayRad = (state.headingDeg - 90) * DEG2RAD;
         const rayLen = Math.max(state.width, state.height) * 0.65;
-        const endX = earthPos.x + Math.cos(rayRad) * rayLen;
-        const endY = earthPos.y + Math.sin(rayRad) * rayLen;
-
         ctx.save();
         ctx.setLineDash([6, 6]);
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(earthPos.x, earthPos.y);
-        ctx.lineTo(endX, endY);
+        ctx.lineTo(earthPos.x + Math.cos(rayRad) * rayLen, earthPos.y + Math.sin(rayRad) * rayLen);
         ctx.stroke();
         ctx.restore();
-
-        // Constellation markers around the perimeter relative to heading
-        for (const c of constellations) {
-          const deltaDeg = ((c.bearing - state.headingDeg + 540) % 360) - 180;
-          const screenX = cx + (deltaDeg / 90) * (state.width * 0.42);
-          const screenY = 58;
-          if (screenX < -60 || screenX > state.width + 60) continue;
-
-          ctx.strokeStyle = c.color;
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          c.pts.forEach(([dx, dy], i) => {
-            const x = screenX + dx * 0.65;
-            const y = screenY + dy * 0.55;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          });
-          ctx.stroke();
-
-          if (state.showLabels) {
-            ctx.fillStyle = c.color;
-            ctx.font = '700 12px "Segoe UI", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText(`${c.name} (${c.bearing}°)`, screenX, screenY - 22);
-            ctx.textAlign = 'left';
-          }
-        }
 
         requestAnimationFrame(draw);
       }
 
+      // Real Device Compass Listener (iOS webkitCompassHeading + Android absolute)
       function onOrientation(event) {
-        if (typeof event.webkitCompassHeading === 'number') {
-          updateHeading(event.webkitCompassHeading);
-        } else if (typeof event.alpha === 'number') {
-          updateHeading(360 - event.alpha);
+        let heading = null;
+        if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
+          heading = event.webkitCompassHeading;
+          state.sensorSource = 'iOS Compass';
+        } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
+          heading = (360 - event.alpha) % 360;
+          state.sensorSource = event.absolute ? 'Abs Magnetometer' : 'Device Orientation';
+        }
+        if (heading !== null) {
+          state.sensorActive = true;
+          compassDot.classList.add('live');
+          enableCompassBtn.classList.add('sensor-live');
+          compassBtnLabel.textContent = 'Compass Live';
+          updateHeadingUI(heading);
         }
       }
 
       enableCompassBtn.addEventListener('click', async () => {
-        if (
-          typeof DeviceOrientationEvent !== 'undefined' &&
-          typeof DeviceOrientationEvent.requestPermission === 'function'
-        ) {
-          const res = await DeviceOrientationEvent.requestPermission();
-          if (res !== 'granted') return;
+        try {
+          if (typeof DeviceOrientationEvent === 'undefined') {
+            setStatus('No compass sensor detected on this device. Use the Heading slider.');
+            return;
+          }
+          if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+            const res = await DeviceOrientationEvent.requestPermission();
+            if (res !== 'granted') {
+              setStatus('Compass permission denied.');
+              return;
+            }
+          }
+          window.addEventListener('deviceorientationabsolute', onOrientation, true);
+          window.addEventListener('deviceorientation', onOrientation, true);
+          setStatus('Listening for live compass sensor…');
+        } catch (err) {
+          setStatus('Could not start compass sensor.');
         }
-        window.addEventListener('deviceorientation', onOrientation, true);
-        enableCompassBtn.textContent = 'Compass Active';
+      });
+
+      gpsBtn.addEventListener('click', () => {
+        if (!navigator.geolocation) {
+          setStatus('Geolocation unavailable — using Karlsruhe, DE.');
+          return;
+        }
+        setStatus('Locating…');
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            state.latDeg = pos.coords.latitude;
+            state.lonDeg = pos.coords.longitude;
+            gpsBtn.classList.add('active');
+            setStatus('Updated sky bearings to your live GPS coordinates.');
+          },
+          () => {
+            setStatus('Location denied — keeping Karlsruhe, DE.');
+          }
+        );
+      });
+
+      toggleLabelsBtn.addEventListener('click', () => {
+        state.showLabels = !state.showLabels;
+        toggleLabelsBtn.classList.toggle('active', state.showLabels);
+      });
+
+      toggleOrbitsBtn.addEventListener('click', () => {
+        state.showOrbits = !state.showOrbits;
+        toggleOrbitsBtn.classList.toggle('active', state.showOrbits);
       });
 
       fullscreenBtn.addEventListener('click', () => {
@@ -396,19 +863,19 @@
         }
       });
 
-      toggleLabelsBtn.addEventListener('click', () => {
-        state.showLabels = !state.showLabels;
-      });
-
       slider.addEventListener('input', (e) => {
-        updateHeading(Number(e.target.value));
+        state.sensorSource = 'Manual';
+        compassDot.classList.remove('live');
+        enableCompassBtn.classList.remove('sensor-live');
+        compassBtnLabel.textContent = 'Enable Compass';
+        updateHeadingUI(Number(e.target.value));
       });
 
       document.addEventListener('fullscreenchange', resize);
       window.addEventListener('resize', resize);
 
       resize();
-      updateHeading(0);
+      updateHeadingUI(180);
       requestAnimationFrame(draw);
     })();
   </script>

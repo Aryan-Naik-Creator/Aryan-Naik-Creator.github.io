@@ -1,0 +1,37 @@
+/* solar-system.css */
+:root {
+  --space-deep: #030511;
+  --space-mid: #090e29;
+  --sun-glow: rgba(255, 196, 87, 0.34);
+  --orbit-line: rgba(255, 255, 255, 0.14);
+}
+
+.solar-system-bg {
+  position: relative;
+  min-height: 100vh;
+  background-color: var(--space-deep);
+  background-image:
+    radial-gradient(circle at 82% 20%, var(--sun-glow) 0%, rgba(255, 130, 30, 0.12) 16%, transparent 40%),
+    radial-gradient(circle at 16% 78%, rgba(82, 160, 255, 0.18) 0%, transparent 36%),
+    linear-gradient(180deg, var(--space-deep) 0%, var(--space-mid) 55%, #02030a 100%);
+  background-attachment: fixed;
+  overflow-x: hidden;
+}
+
+/* Subtle orbital rings behind all content */
+.solar-system-bg::before {
+  content: "";
+  position: fixed;
+  inset: -25vmax;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 82% 20%, transparent 0 105px, var(--orbit-line) 106px 107px, transparent 108px),
+    radial-gradient(circle at 82% 20%, transparent 0 185px, var(--orbit-line) 186px 187px, transparent 188px),
+    radial-gradient(circle at 82% 20%, transparent 0 285px, var(--orbit-line) 286px 287px, transparent 288px);
+}
+
+.solar-system-bg > * {
+  position: relative;
+  z-index: 1;
+}

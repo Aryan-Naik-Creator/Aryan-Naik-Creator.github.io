@@ -369,6 +369,10 @@
             <span>Heading</span>
             <input id="heading-slider" type="range" min="0" max="359" value="180" />
           </label>
+          <label class="manual-heading" title="Fine-tune compass offset if your device magnetometer is shifted">
+            <span>Offset <strong id="offset-text">0°</strong></span>
+            <input id="offset-slider" type="range" min="-180" max="180" value="0" />
+          </label>
         </div>
 
         <div class="toolbar-row">
@@ -423,6 +427,8 @@
       const toggleLabelsBtn = document.getElementById('toggle-labels-btn');
       const toggleOrbitsBtn = document.getElementById('toggle-orbits-btn');
       const slider = document.getElementById('heading-slider');
+      const offsetSlider = document.getElementById('offset-slider');
+      const offsetText = document.getElementById('offset-text');
 
       const headingText = document.getElementById('heading-text');
       const targetText = document.getElementById('target-text');
@@ -496,8 +502,10 @@
       // Application state (default location: Karlsruhe, Germany)
       const state = {
         headingDeg: 180,
+        headingOffsetDeg: 0,
         ringAngleDeg: -180, // Continuous unwrapped angle to prevent 0°/360° spin-back
         smoothedHeading: null,
+        headingHistory: [], // Rolling window for circular median spike rejection
         hasAbsoluteSensor: false,
         latDeg: 49.0069,
         lonDeg: 8.4037,
@@ -517,41 +525,40 @@
         return unixMs / MS_PER_DAY + 2440587.5;
       }
 
-      /**
-       * Compute Local Sidereal Time (LST) in degrees [0, 360) for observer longitude.
-       */
-      function getLocalSiderealTimeDeg(jd, lonDeg) {
-        const d = jd - J2000_JD;
-        const gmst = 280.46061837 + 360.98564736629 * d;
-        return ((gmst + lonDeg) % 360 + 360) % 360;
+      function setStatus(msg) {
+        if (statusMsg) statusMsg.textContent = msg || '';
       }
 
-      function formatLST(lstDeg) {
-        const totalHours = lstDeg / 15;
-        const h = Math.floor(totalHours);
-        const m = Math.floor((totalHours - h) * 60);
+      function getLSTHours(unixMs, lonDeg) {
+        const d = getJD(unixMs) - J2000_JD;
+        const gmstDeg = (280.46061837 + 360.98564736629 * d) % 360;
+        const lstDeg = ((gmstDeg + lonDeg) % 360 + 360) % 360;
+        return lstDeg / 15;
+      }
+
+      function raDecToAzAlt(raHours, decDeg, latDeg, lstHours) {
+        const haDeg = ((lstHours - raHours) * 15 + 360) % 360;
+        const ha = haDeg * DEG2RAD;
+        const dec = decDeg * DEG2RAD;
+        const lat = latDeg * DEG2RAD;
+
+        const sinAlt = Math.sin(dec) * Math.sin(lat) + Math.cos(dec) * Math.cos(lat) * Math.cos(ha);
+        const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+        const cosAz = (Math.sin(dec) - Math.sin(alt) * Math.sin(lat)) / (Math.cos(alt) * Math.cos(lat) || 1e-6);
+        let az = Math.acos(Math.max(-1, Math.min(1, cosAz))) * RAD2DEG;
+        if (Math.sin(ha) > 0) az = 360 - az;
+
+        return { az, alt: alt * RAD2DEG };
+      }
+
+      function formatLST(hours) {
+        const h = Math.floor(hours);
+        const m = Math.floor((hours - h) * 60);
         return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`;
       }
 
-      /**
-       * Convert Equatorial coordinates (RA hours, Dec deg) to Horizon coordinates (Azimuth, Altitude).
-       * Azimuth is clockwise from North (0°=N, 90°=E, 180°=S, 270°=W).
-       */
-      function raDecToAltAz(raHours, decDeg, lstDeg, latDeg) {
-        const raDeg = raHours * 15;
-        const H = (((lstDeg - raDeg) % 360) + 540) % 360 - 180; // Hour angle in [-180, 180]
-        const Hrad = H * DEG2RAD;
-        const decRad = decDeg * DEG2RAD;
-        const latRad = latDeg * DEG2RAD;
-
-        const sinAlt = Math.sin(decRad) * Math.sin(latRad) + Math.cos(decRad) * Math.cos(latRad) * Math.cos(Hrad);
-        const altRad = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
-
-        const y = -Math.sin(Hrad);
-        const x = Math.tan(decRad) * Math.cos(latRad) - Math.sin(latRad) * Math.cos(Hrad);
-        const azDeg = ((Math.atan2(y, x) * RAD2DEG) + 360) % 360;
-
-        return { azDeg, altDeg: altRad * RAD2DEG };
+      function angularDiff(a, b) {
+        return Math.abs(((a - b + 540) % 360) - 180);
       }
 
       function solveKepler(M, e) {
@@ -562,45 +569,29 @@
         return E;
       }
 
-      function angularDiff(a, b) {
-        return Math.abs((((a - b) % 360) + 540) % 360 - 180);
-      }
-
-      function formatCoords(lat, lon) {
-        return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
-      }
-
-      /**
-       * Signed shortest angular delta from `from` to `to` in degrees (-180, 180].
-       */
-      function shortestDeltaDeg(from, to) {
-        return ((to - from + 540) % 360) - 180;
-      }
-
-      function updateHeadingUI(deg, immediate = false) {
+      function updateHeadingUI(deg, instant) {
         const norm = ((deg % 360) + 360) % 360;
-        if (immediate) {
-          state.headingDeg = norm;
+        state.headingDeg = norm;
+
+        if (instant) {
           state.ringAngleDeg = -norm;
         } else {
-          // Circular low-pass smoothing to eliminate magnetometer jitter & 0°/360° jumps
-          const delta = shortestDeltaDeg(state.headingDeg, norm);
-          state.headingDeg = ((state.headingDeg + delta) % 360 + 360) % 360;
+          const currentNorm = ((-state.ringAngleDeg % 360) + 360) % 360;
+          const delta = ((norm - currentNorm + 540) % 360) - 180;
           state.ringAngleDeg -= delta;
         }
 
-        const rounded = Math.round(state.headingDeg) % 360;
+        if (compassRing) {
+          compassRing.style.transform = `rotate(${state.ringAngleDeg.toFixed(2)}deg)`;
+        }
+
+        const rounded = Math.round(norm) % 360;
         const idx = Math.round(rounded / 45) % 8;
-
-        slider.value = String(rounded);
-        headingText.textContent = `${rounded}° ${cardinalsShort[idx]}`;
-        compassDegNum.textContent = `${rounded}°`;
-        compassCardLbl.textContent = cardinalsFull[idx];
-        compassRing.style.transform = `rotate(${state.ringAngleDeg.toFixed(2)}deg)`;
-      }
-
-      function setStatus(msg) {
-        statusMsg.textContent = msg;
+        if (compassDegNum) compassDegNum.textContent = `${rounded}°`;
+        if (compassCardLbl) compassCardLbl.textContent = cardinalsFull[idx];
+        if (headingText) headingText.textContent = `${rounded}° ${cardinalsShort[idx]}`;
+        if (slider && !state.sensorActive) slider.value = String(rounded);
+        if (sourceText) sourceText.textContent = state.sensorSource;
       }
 
       function resize() {
@@ -614,28 +605,25 @@
       }
 
       function draw(now) {
-        const jd = getJD(Date.now());
-        const days = jd - J2000_JD;
-        const lstDeg = getLocalSiderealTimeDeg(jd, state.lonDeg);
-
-        lstText.textContent = formatLST(lstDeg);
-        coordsText.textContent = formatCoords(state.latDeg, state.lonDeg);
-        sourceText.textContent = state.sensorSource;
+        const unixMs = Date.now();
+        const days = getJD(unixMs) - J2000_JD;
+        const lstHours = getLSTHours(unixMs, state.lonDeg);
 
         const cx = state.width * 0.5;
         const cy = state.height * 0.56;
-        const maxR = Math.min(state.width, state.height) * 0.40;
+        const maxR = Math.min(state.width, state.height) * 0.42;
 
-        // Background sky dome
+        ctx.clearRect(0, 0, state.width, state.height);
+
+        // Background sky gradient
         const skyGrad = ctx.createRadialGradient(cx, cy, 12, cx, cy, Math.max(state.width, state.height) * 0.72);
-        skyGrad.addColorStop(0, '#0d1b3d');
-        skyGrad.addColorStop(0.6, '#050b1c');
-        skyGrad.addColorStop(1, '#02040a');
+        skyGrad.addColorStop(0, '#0c1836');
+        skyGrad.addColorStop(1, '#02040b');
         ctx.fillStyle = skyGrad;
         ctx.fillRect(0, 0, state.width, state.height);
 
-        // Twinkling stars
-        const t = now * 0.001;
+        // Twinkling background stars
+        const t = (now || 0) * 0.001;
         for (const s of stars) {
           ctx.globalAlpha = s.a * (0.72 + 0.28 * Math.sin(t * 1.4 + s.p));
           ctx.fillStyle = '#e2e8f0';
@@ -645,95 +633,40 @@
         }
         ctx.globalAlpha = 1;
 
-        // Compute real-time Alt/Az for every constellation and find closest to heading
-        let bestCon = null;
-        let bestScore = Infinity;
-        const conPositions = constellations.map((c) => {
-          const { azDeg, altDeg } = raDecToAltAz(c.raHours, c.decDeg, lstDeg, state.latDeg);
-          const diff = angularDiff(state.headingDeg, azDeg);
-          const visibleBonus = altDeg > 0 ? 0 : 120;
-          if (diff + visibleBonus < bestScore) {
-            bestScore = diff + visibleBonus;
-            bestCon = { name: c.name, azDeg, altDeg };
-          }
-          return { ...c, azDeg, altDeg };
-        });
-
-        if (bestCon) {
-          const altTag = bestCon.altDeg > 0 ? `${Math.round(bestCon.altDeg)}°↑` : 'below';
-          targetText.textContent = `${bestCon.name} (${Math.round(bestCon.azDeg)}°, ${altTag})`;
-        }
-
-        // Horizon constellation band across top of stage
-        for (const c of conPositions) {
-          const deltaDeg = ((c.azDeg - state.headingDeg + 540) % 360) - 180;
-          const screenX = cx + (deltaDeg / 90) * (state.width * 0.44);
-          if (screenX < -80 || screenX > state.width + 80) continue;
-          const screenY = Math.max(46, Math.min(115, 92 - c.altDeg * 0.42));
-          const isVisible = c.altDeg > 0;
-
-          ctx.save();
-          ctx.globalAlpha = isVisible ? 0.95 : 0.35;
-          ctx.strokeStyle = c.color;
-          ctx.lineWidth = isVisible ? 1.4 : 1;
-          ctx.beginPath();
-          c.pts.forEach(([dx, dy], i) => {
-            const x = screenX + dx * 0.6;
-            const y = screenY + dy * 0.5;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          });
-          ctx.stroke();
-
-          c.pts.forEach(([dx, dy]) => {
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(screenX + dx * 0.6, screenY + dy * 0.5, isVisible ? 2 : 1.3, 0, Math.PI * 2);
-            ctx.fill();
-          });
-
-          if (state.showLabels) {
-            ctx.fillStyle = c.color;
-            ctx.font = '600 11px "Segoe UI", sans-serif';
-            ctx.textAlign = 'center';
-            const altLabel = isVisible ? `${Math.round(c.altDeg)}°` : 'set';
-            ctx.fillText(`${c.name} · ${Math.round(c.azDeg)}° (${altLabel})`, screenX, screenY - 22);
-          }
-          ctx.restore();
-        }
-
-        // Subtle outer azimuth ring around Solar System
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        // Outer reference ring
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
         ctx.stroke();
 
         // Sun glow & body
-        const sunGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 42);
-        sunGlow.addColorStop(0, 'rgba(251, 191, 36, 0.85)');
-        sunGlow.addColorStop(0.45, 'rgba(245, 158, 11, 0.25)');
+        const sunGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 34);
+        sunGlow.addColorStop(0, 'rgba(253, 224, 71, 0.9)');
+        sunGlow.addColorStop(0.45, 'rgba(245, 158, 11, 0.28)');
         sunGlow.addColorStop(1, 'rgba(245, 158, 11, 0)');
         ctx.fillStyle = sunGlow;
         ctx.beginPath();
-        ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#fde047';
+        ctx.fillStyle = '#fbbf24';
         ctx.beginPath();
         ctx.arc(cx, cy, 12, 0, Math.PI * 2);
         ctx.fill();
 
-        // Planets using J2000.0 Keplerian mean longitude & eccentricity
         let earthPos = { x: cx, y: cy + maxR * 0.29 };
+
+        // Draw planets using real J2000.0 Keplerian orbital elements
         for (const p of planets) {
           const a = maxR * p.orbit;
-          const b = a * Math.sqrt(1 - p.e * p.e);
+          const e = p.e;
+          const b = a * Math.sqrt(1 - e * e);
           const periRad = p.peri * DEG2RAD;
           const M = ((p.L0 - p.peri) + (days / p.period) * 360) * DEG2RAD;
-          const E = solveKepler(M, p.e);
+          const E = solveKepler(M, e);
 
-          const lx = a * (Math.cos(E) - p.e);
+          const lx = a * (Math.cos(E) - e);
           const ly = b * Math.sin(E);
           const px = cx + lx * Math.cos(-periRad) - ly * Math.sin(-periRad);
           const py = cy + lx * Math.sin(-periRad) + ly * Math.cos(-periRad);
@@ -745,7 +678,7 @@
             ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
             ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.ellipse(-a * p.e, 0, a, b, 0, 0, Math.PI * 2);
+            ctx.ellipse(-a * e, 0, a, b, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
           }
@@ -754,10 +687,10 @@
             ctx.save();
             ctx.translate(px, py);
             ctx.rotate(-0.42);
-            ctx.strokeStyle = 'rgba(226, 204, 152, 0.6)';
-            ctx.lineWidth = 2.4;
+            ctx.strokeStyle = 'rgba(226, 204, 152, 0.58)';
+            ctx.lineWidth = 2.6;
             ctx.beginPath();
-            ctx.ellipse(0, 0, p.r * 2.1, p.r * 0.62, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, 0, p.r * 2.1, p.r * 0.65, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
           }
@@ -776,23 +709,18 @@
             ctx.beginPath();
             ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
             ctx.fill();
-            if (state.showLabels) {
-              ctx.fillStyle = '#cbd5e1';
-              ctx.font = '10px "Segoe UI", sans-serif';
-              ctx.fillText('Moon', mx + 5, my + 3);
-            }
           }
 
           if (state.showLabels) {
-            ctx.fillStyle = '#f8fafc';
+            ctx.fillStyle = '#f1f5f9';
             ctx.font = '600 11px "Segoe UI", sans-serif';
             ctx.fillText(p.name, px + p.r + 5, py - 3);
           }
         }
 
-        // Earth-referenced compass sightline ray
+        // Earth-referenced pointing ray toward current heading
         const rayRad = (state.headingDeg - 90) * DEG2RAD;
-        const rayLen = Math.max(state.width, state.height) * 0.65;
+        const rayLen = Math.max(state.width, state.height) * 0.72;
         ctx.save();
         ctx.setLineDash([6, 6]);
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
@@ -803,28 +731,132 @@
         ctx.stroke();
         ctx.restore();
 
+        // Compute real-time Azimuth/Altitude for constellations and plot across horizon strip
+        let bestCon = null;
+        let bestDiff = Infinity;
+
+        for (const c of constellations) {
+          const { az, alt } = raDecToAzAlt(c.raHours, c.decDeg, state.latDeg, lstHours);
+          const diff = angularDiff(state.headingDeg, az);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            bestCon = { name: c.name, az, alt };
+          }
+
+          const deltaDeg = ((az - state.headingDeg + 540) % 360) - 180;
+          if (Math.abs(deltaDeg) > 105) continue;
+
+          const screenX = cx + (deltaDeg / 90) * (state.width * 0.42);
+          const screenY = Math.max(54, Math.min(130, 112 - alt * 0.55));
+
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 1.2;
+          ctx.globalAlpha = alt >= 0 ? 0.9 : 0.35;
+          ctx.beginPath();
+          c.pts.forEach(([dx, dy], i) => {
+            const x = screenX + dx * 0.62;
+            const y = screenY + dy * 0.52;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+
+          for (const [dx, dy] of c.pts) {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(screenX + dx * 0.62, screenY + dy * 0.52, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (state.showLabels) {
+            ctx.fillStyle = c.color;
+            ctx.font = '600 11px "Segoe UI", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${c.name} (${Math.round(az)}°)`, screenX, screenY - 22);
+            ctx.textAlign = 'left';
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Update live telemetry strip
+        if (targetText && bestCon) {
+          targetText.textContent = `${bestCon.name} (${Math.round(bestCon.az)}° · Alt ${Math.round(bestCon.alt)}°)`;
+        }
+        if (coordsText) {
+          const latDir = state.latDeg >= 0 ? 'N' : 'S';
+          const lonDir = state.lonDeg >= 0 ? 'E' : 'W';
+          coordsText.textContent = `${Math.abs(state.latDeg).toFixed(2)}°${latDir}, ${Math.abs(state.lonDeg).toFixed(2)}°${lonDir}`;
+        }
+        if (lstText) {
+          lstText.textContent = formatLST(lstHours);
+        }
+
         requestAnimationFrame(draw);
       }
 
       /**
-       * Circular low-pass filter + dead-band to stop magnetometer jitter
-       * and prevent bogus sudden snaps to 0° (North).
+       * Circular median + slew-rate limiter + low-pass filter to eliminate
+       * large back-and-forth magnetometer swings (e.g. ±110° / ~250° jitter).
        */
       function applyCompassFilter(rawDeg) {
         const norm = ((rawDeg % 360) + 360) % 360;
-        if (state.smoothedHeading === null) {
-          state.smoothedHeading = norm;
-          return norm;
+
+        // Keep last 7 readings and pick the circular median to reject wild spikes
+        state.headingHistory.push(norm);
+        if (state.headingHistory.length > 7) {
+          state.headingHistory.shift();
         }
-        const diff = ((norm - state.smoothedHeading + 540) % 360) - 180;
-        // Ignore tiny noise (< 0.8°)
-        if (Math.abs(diff) < 0.8) {
+        const ref = state.smoothedHeading === null ? norm : state.smoothedHeading;
+        const deltas = state.headingHistory
+          .map((deg) => ((deg - ref + 540) % 360) - 180)
+          .sort((a, b) => a - b);
+        const medianDelta = deltas[Math.floor(deltas.length / 2)];
+        const medianDeg = ((ref + medianDelta) % 360 + 360) % 360;
+
+        if (state.smoothedHeading === null) {
+          state.smoothedHeading = medianDeg;
+          return medianDeg;
+        }
+
+        const diff = ((medianDeg - state.smoothedHeading + 540) % 360) - 180;
+        // Ignore small sensor noise (< 1.0°)
+        if (Math.abs(diff) < 1.0) {
           return state.smoothedHeading;
         }
-        // Reject impossible single-frame jumps (> 45°) toward 0° unless sustained
-        const alpha = Math.abs(diff) > 35 ? 0.08 : 0.18;
-        state.smoothedHeading = ((state.smoothedHeading + diff * alpha) % 360 + 360) % 360;
+
+        // Smooth and clamp max step to 6° per update so needle never whips back and forth
+        const damped = diff * 0.14;
+        const clampedStep = Math.max(-6, Math.min(6, damped));
+        state.smoothedHeading = ((state.smoothedHeading + clampedStep) % 360 + 360) % 360;
         return state.smoothedHeading;
+      }
+
+      /**
+       * Compute tilt-compensated compass heading from W3C DeviceOrientation
+       * angles (alpha, beta, gamma) and current screen orientation.
+       */
+      function computeTiltCompensatedHeading(alpha, beta, gamma) {
+        const _x = (beta || 0) * DEG2RAD;
+        const _y = (gamma || 0) * DEG2RAD;
+        const _z = (alpha || 0) * DEG2RAD;
+
+        const cY = Math.cos(_y);
+        const sX = Math.sin(_x);
+        const sY = Math.sin(_y);
+        const cZ = Math.cos(_z);
+        const sZ = Math.sin(_z);
+
+        const Vx = -cZ * sY - sZ * sX * cY;
+        const Vy = -sZ * sY + cZ * sX * cY;
+
+        let heading = Math.atan2(Vx, Vy) * RAD2DEG;
+        if (heading < 0) heading += 360;
+
+        const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number')
+          ? screen.orientation.angle
+          : (typeof window.orientation === 'number' ? window.orientation : 0);
+
+        return (heading + screenAngle + 360) % 360;
       }
 
       function stopCompass(sourceLabel) {
@@ -833,11 +865,41 @@
         state.sensorActive = false;
         state.hasAbsoluteSensor = false;
         state.smoothedHeading = null;
+        state.headingHistory = [];
         state.sensorSource = sourceLabel || 'Manual';
         compassDot.classList.remove('live');
         enableCompassBtn.classList.remove('sensor-live');
         compassBtnLabel.textContent = 'Enable Compass';
       }
+
+      /**
+       * Tilt-compensated compass heading from W3C Z-X'-Y'' Euler angles (alpha, beta, gamma)
+       * plus screen orientation angle so the bearing stays accurate when tilted upright.
+       */
+      function getTiltCompensatedHeading(alpha, beta, gamma) {
+        const a = (alpha || 0) * DEG2RAD;
+        const b = (beta || 0) * DEG2RAD;
+        const g = (gamma || 0) * DEG2RAD;
+
+        const cA = Math.cos(a), sA = Math.sin(a);
+        const cB = Math.cos(b), sB = Math.sin(b);
+        const cG = Math.cos(g), sG = Math.sin(g);
+
+        // Device frame vector pointing out the top edge of the phone (projected onto horizontal plane)
+        const rA = -cA * sG - sA * sB * cG;
+        const rB = -sA * sG + cA * sB * cG;
+
+        let heading = Math.atan2(rA, rB) * RAD2DEG;
+        if (heading < 0) heading += 360;
+
+        // Adjust for landscape / upside-down screen rotation
+        const screenAngle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
+          ? window.screen.orientation.angle
+          : (typeof window.orientation === 'number' ? window.orientation : 0);
+
+        return ((heading + screenAngle) % 360 + 360) % 360;
+      }
+
       function handleHeadingReading(rawHeading, sourceLabel) {
         if (rawHeading === null || Number.isNaN(rawHeading)) return;
         // Ignore bogus exact-0 readings from uninitialized/relative sensors
@@ -849,14 +911,15 @@
         compassDot.classList.add('live');
         enableCompassBtn.classList.add('sensor-live');
         compassBtnLabel.textContent = 'Compass Live';
-        const filtered = applyCompassFilter(rawHeading);
+        const adjusted = ((rawHeading + state.headingOffsetDeg) % 360 + 360) % 360;
+        const filtered = applyCompassFilter(adjusted);
         updateHeadingUI(filtered);
       }
 
       function onOrientationAbsolute(event) {
         if (typeof event.alpha !== 'number' || Number.isNaN(event.alpha)) return;
         state.hasAbsoluteSensor = true;
-        const heading = (360 - event.alpha) % 360;
+        const heading = computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma);
         handleHeadingReading(heading, 'Abs Magnetometer');
       }
 
@@ -868,7 +931,8 @@
         } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
           // Only accept relative event if device reports absolute === true
           if (event.absolute) {
-            handleHeadingReading((360 - event.alpha) % 360, 'Abs Orientation');
+            const heading = computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma);
+            handleHeadingReading(heading, 'Abs Orientation');
           }
         }
       }
@@ -892,6 +956,7 @@
             }
           }
           state.smoothedHeading = null;
+          state.headingHistory = [];
           state.hasAbsoluteSensor = false;
           window.addEventListener('deviceorientationabsolute', onOrientationAbsolute, true);
           window.addEventListener('deviceorientation', onOrientationRelative, true);
@@ -947,6 +1012,11 @@
         updateHeadingUI(Number(e.target.value));
       });
 
+      offsetSlider.addEventListener('input', (e) => {
+        state.headingOffsetDeg = Number(e.target.value);
+        offsetText.textContent = `${state.headingOffsetDeg > 0 ? '+' : ''}${state.headingOffsetDeg}°`;
+      });
+
       document.addEventListener('fullscreenchange', resize);
       window.addEventListener('resize', resize);
 
@@ -955,6 +1025,5 @@
       requestAnimationFrame(draw);
     })();
   </script>
-  <script src="solar-system.js"></script>
 </body>
 </html>

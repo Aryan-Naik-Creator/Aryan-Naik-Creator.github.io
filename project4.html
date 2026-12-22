@@ -502,10 +502,11 @@
       // Application state (default location: Karlsruhe, Germany)
       const state = {
         headingDeg: 180,
+        targetHeadingDeg: 180,
         headingOffsetDeg: 0,
         ringAngleDeg: -180, // Continuous unwrapped angle to prevent 0°/360° spin-back
-        smoothedHeading: null,
-        headingHistory: [], // Rolling window for circular median spike rejection
+        smoothSin: null,
+        smoothCos: null,
         hasAbsoluteSensor: false,
         latDeg: 49.0069,
         lonDeg: 8.4037,
@@ -608,6 +609,14 @@
         const unixMs = Date.now();
         const days = getJD(unixMs) - J2000_JD;
         const lstHours = getLSTHours(unixMs, state.lonDeg);
+
+        // Smoothly ease displayed heading toward targetHeadingDeg every frame (prevents jitter)
+        if (state.sensorActive) {
+          const delta = ((state.targetHeadingDeg - state.headingDeg + 540) % 360) - 180;
+          if (Math.abs(delta) > 0.05) {
+            updateHeadingUI(state.headingDeg + delta * 0.14);
+          }
+        }
 
         const cx = state.width * 0.5;
         const cy = state.height * 0.56;
@@ -795,68 +804,35 @@
       }
 
       /**
-       * Circular median + slew-rate limiter + low-pass filter to eliminate
-       * large back-and-forth magnetometer swings (e.g. ±110° / ~250° jitter).
+       * Smooth incoming compass readings using a circular sin/cos exponential moving average.
+       * This avoids 0°/360° wrap-around jumps without the atan2(0,0) flat-phone singularity.
        */
-      function applyCompassFilter(rawDeg) {
-        const norm = ((rawDeg % 360) + 360) % 360;
+      function smoothHeadingSample(rawDeg) {
+        const rad = rawDeg * DEG2RAD;
+        const s = Math.sin(rad);
+        const c = Math.cos(rad);
+        const alpha = 0.12; // Lower = steadier needle
 
-        // Keep last 7 readings and pick the circular median to reject wild spikes
-        state.headingHistory.push(norm);
-        if (state.headingHistory.length > 7) {
-          state.headingHistory.shift();
-        }
-        const ref = state.smoothedHeading === null ? norm : state.smoothedHeading;
-        const deltas = state.headingHistory
-          .map((deg) => ((deg - ref + 540) % 360) - 180)
-          .sort((a, b) => a - b);
-        const medianDelta = deltas[Math.floor(deltas.length / 2)];
-        const medianDeg = ((ref + medianDelta) % 360 + 360) % 360;
-
-        if (state.smoothedHeading === null) {
-          state.smoothedHeading = medianDeg;
-          return medianDeg;
+        if (state.smoothSin === null || state.smoothCos === null) {
+          state.smoothSin = s;
+          state.smoothCos = c;
+        } else {
+          state.smoothSin = state.smoothSin * (1 - alpha) + s * alpha;
+          state.smoothCos = state.smoothCos * (1 - alpha) + c * alpha;
         }
 
-        const diff = ((medianDeg - state.smoothedHeading + 540) % 360) - 180;
-        // Ignore small sensor noise (< 1.0°)
-        if (Math.abs(diff) < 1.0) {
-          return state.smoothedHeading;
-        }
-
-        // Smooth and clamp max step to 6° per update so needle never whips back and forth
-        const damped = diff * 0.14;
-        const clampedStep = Math.max(-6, Math.min(6, damped));
-        state.smoothedHeading = ((state.smoothedHeading + clampedStep) % 360 + 360) % 360;
-        return state.smoothedHeading;
+        return (Math.atan2(state.smoothSin, state.smoothCos) * RAD2DEG + 360) % 360;
       }
 
       /**
-       * Compute tilt-compensated compass heading from W3C DeviceOrientation
-       * angles (alpha, beta, gamma) and current screen orientation.
+       * Reliable flat-phone heading matching standard web compasses (like 123compass.org).
+       * On Android deviceorientationabsolute, alpha is counter-clockwise from North.
        */
-      function computeTiltCompensatedHeading(alpha, beta, gamma) {
-        const _x = (beta || 0) * DEG2RAD;
-        const _y = (gamma || 0) * DEG2RAD;
-        const _z = (alpha || 0) * DEG2RAD;
-
-        const cY = Math.cos(_y);
-        const sX = Math.sin(_x);
-        const sY = Math.sin(_y);
-        const cZ = Math.cos(_z);
-        const sZ = Math.sin(_z);
-
-        const Vx = -cZ * sY - sZ * sX * cY;
-        const Vy = -sZ * sY + cZ * sX * cY;
-
-        let heading = Math.atan2(Vx, Vy) * RAD2DEG;
-        if (heading < 0) heading += 360;
-
-        const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number')
-          ? screen.orientation.angle
+      function getAndroidCompassHeading(alpha) {
+        const screenAngle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
+          ? window.screen.orientation.angle
           : (typeof window.orientation === 'number' ? window.orientation : 0);
-
-        return (heading + screenAngle + 360) % 360;
+        return ((360 - alpha) + screenAngle + 360) % 360;
       }
 
       function stopCompass(sourceLabel) {
@@ -864,62 +840,29 @@
         window.removeEventListener('deviceorientation', onOrientationRelative, true);
         state.sensorActive = false;
         state.hasAbsoluteSensor = false;
-        state.smoothedHeading = null;
-        state.headingHistory = [];
+        state.smoothSin = null;
+        state.smoothCos = null;
         state.sensorSource = sourceLabel || 'Manual';
         compassDot.classList.remove('live');
         enableCompassBtn.classList.remove('sensor-live');
         compassBtnLabel.textContent = 'Enable Compass';
       }
 
-      /**
-       * Tilt-compensated compass heading from W3C Z-X'-Y'' Euler angles (alpha, beta, gamma)
-       * plus screen orientation angle so the bearing stays accurate when tilted upright.
-       */
-      function getTiltCompensatedHeading(alpha, beta, gamma) {
-        const a = (alpha || 0) * DEG2RAD;
-        const b = (beta || 0) * DEG2RAD;
-        const g = (gamma || 0) * DEG2RAD;
-
-        const cA = Math.cos(a), sA = Math.sin(a);
-        const cB = Math.cos(b), sB = Math.sin(b);
-        const cG = Math.cos(g), sG = Math.sin(g);
-
-        // Device frame vector pointing out the top edge of the phone (projected onto horizontal plane)
-        const rA = -cA * sG - sA * sB * cG;
-        const rB = -sA * sG + cA * sB * cG;
-
-        let heading = Math.atan2(rA, rB) * RAD2DEG;
-        if (heading < 0) heading += 360;
-
-        // Adjust for landscape / upside-down screen rotation
-        const screenAngle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
-          ? window.screen.orientation.angle
-          : (typeof window.orientation === 'number' ? window.orientation : 0);
-
-        return ((heading + screenAngle) % 360 + 360) % 360;
-      }
-
       function handleHeadingReading(rawHeading, sourceLabel) {
         if (rawHeading === null || Number.isNaN(rawHeading)) return;
-        // Ignore bogus exact-0 readings from uninitialized/relative sensors
-        if (sourceLabel === 'Device Orientation' && rawHeading === 0 && !state.sensorActive) {
-          return;
-        }
         state.sensorActive = true;
         state.sensorSource = sourceLabel;
         compassDot.classList.add('live');
         enableCompassBtn.classList.add('sensor-live');
         compassBtnLabel.textContent = 'Compass Live';
         const adjusted = ((rawHeading + state.headingOffsetDeg) % 360 + 360) % 360;
-        const filtered = applyCompassFilter(adjusted);
-        updateHeadingUI(filtered);
+        state.targetHeadingDeg = smoothHeadingSample(adjusted);
       }
 
       function onOrientationAbsolute(event) {
         if (typeof event.alpha !== 'number' || Number.isNaN(event.alpha)) return;
         state.hasAbsoluteSensor = true;
-        const heading = computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma);
+        const heading = getAndroidCompassHeading(event.alpha);
         handleHeadingReading(heading, 'Abs Magnetometer');
       }
 
@@ -928,12 +871,9 @@
         if (state.hasAbsoluteSensor) return;
         if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
           handleHeadingReading(event.webkitCompassHeading, 'iOS Compass');
-        } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
-          // Only accept relative event if device reports absolute === true
-          if (event.absolute) {
-            const heading = computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma);
-            handleHeadingReading(heading, 'Abs Orientation');
-          }
+        } else if (event.absolute && typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
+          const heading = getAndroidCompassHeading(event.alpha);
+          handleHeadingReading(heading, 'Abs Orientation');
         }
       }
 
@@ -955,12 +895,12 @@
               return;
             }
           }
-          state.smoothedHeading = null;
-          state.headingHistory = [];
+          state.smoothSin = null;
+          state.smoothCos = null;
           state.hasAbsoluteSensor = false;
           window.addEventListener('deviceorientationabsolute', onOrientationAbsolute, true);
           window.addEventListener('deviceorientation', onOrientationRelative, true);
-          setStatus('Listening for live compass sensor (filtered)…');
+          setStatus('Hold your phone flat for the most accurate reading.');
         } catch (err) {
           setStatus('Could not start compass sensor.');
         }
@@ -1009,7 +949,9 @@
         } else {
           state.sensorSource = 'Manual';
         }
-        updateHeadingUI(Number(e.target.value));
+        const val = Number(e.target.value);
+        state.targetHeadingDeg = val;
+        updateHeadingUI(val);
       });
 
       offsetSlider.addEventListener('input', (e) => {

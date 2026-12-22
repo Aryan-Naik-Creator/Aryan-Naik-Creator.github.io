@@ -3,48 +3,126 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Project 4 – Portfolio Website</title>
+  <title>Project 4 – Interactive Sky Compass</title>
   <link rel="stylesheet" href="style.css" />
   <style>
-    .time-controls {
-      position: relative;
-      z-index: 2;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: center;
-      padding: 12px 16px;
-      background-color: rgba(5, 8, 20, 0.55);
-      border-bottom: 1px solid rgba(204, 228, 255, 0.25);
-    }
-
-    .time-controls input[type="datetime-local"] {
-      padding: 6px 10px;
-      border-radius: 5px;
-      border: 1px solid rgba(204, 228, 255, 0.45);
-      background-color: rgba(15, 23, 42, 0.85);
-      color: #ffffff;
-    }
-
     .about ul {
       list-style-position: inside;
       margin: 12px auto 20px;
       max-width: 520px;
+    }
+
+    .sky-section {
+      padding: 24px 16px 48px;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .sky-box {
+      position: relative;
+      border: 2px solid rgba(204, 228, 255, 0.45);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #030612;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .sky-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: rgba(7, 13, 33, 0.88);
+      border-bottom: 1px solid rgba(204, 228, 255, 0.22);
+    }
+
+    .sky-controls,
+    .sky-readout {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      font-size: 0.92rem;
+    }
+
+    .sky-box button {
+      margin: 0;
+      padding: 7px 12px;
+      font-size: 0.88rem;
+    }
+
+    .sky-stage {
+      position: relative;
+      width: 100%;
+      height: 520px;
+    }
+
+    .sky-box:fullscreen .sky-stage {
+      height: calc(100vh - 58px);
+    }
+
+    #sky-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .compass-badge {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(186, 230, 253, 0.55);
+      background: rgba(2, 6, 23, 0.78);
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+    }
+
+    .compass-needle {
+      position: relative;
+      width: 4px;
+      height: 74px;
+      transform-origin: center;
+      transition: transform 0.08s linear;
+    }
+
+    .compass-needle::before {
+      content: "N";
+      position: absolute;
+      top: -16px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      font-weight: 700;
+      color: #f87171;
+    }
+
+    .compass-needle::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: linear-gradient(to bottom, #f87171 0 50%, #e2e8f0 50% 100%);
+    }
+
+    .manual-heading {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
     }
   </style>
 </head>
 <body>
   <header>
     <h1>My Portfolio Website</h1>
-    <p>This very website you're on!</p>
+    <p>Interactive Night-Sky &amp; Earth-Referenced Constellation Compass</p>
   </header>
-
-  <div class="time-controls">
-    <label for="sim-time">Simulation Time:</label>
-    <input id="sim-time" type="datetime-local" />
-    <button type="button" id="live-time-btn">Use Live Time</button>
-  </div>
 
   <section class="about">
     <h2>Project Overview</h2>
@@ -57,32 +135,281 @@
     <a href="index.html"><button>⬅ Back to Portfolio</button></a>
   </section>
 
-  <script src="solar-system.js"></script>
+  <section class="sky-section" aria-label="Interactive Solar System and Constellation Compass">
+    <div class="sky-box" id="sky-box">
+      <div class="sky-toolbar">
+        <div class="sky-controls">
+          <button type="button" id="enable-compass-btn">Enable Compass</button>
+          <button type="button" id="fullscreen-btn">Fullscreen</button>
+          <button type="button" id="toggle-labels-btn">Toggle Labels</button>
+          <label class="manual-heading">
+            Heading
+            <input id="heading-slider" type="range" min="0" max="359" value="0" />
+          </label>
+        </div>
+        <div class="sky-readout">
+          <span id="heading-text">0° N</span>
+          <span>|</span>
+          <span id="target-text">Aiming: Orion</span>
+        </div>
+      </div>
+
+      <div class="sky-stage">
+        <canvas id="sky-canvas"></canvas>
+        <div class="compass-badge" aria-hidden="true">
+          <div class="compass-needle" id="compass-needle"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <script>
     (function () {
-      const input = document.getElementById('sim-time');
-      const liveBtn = document.getElementById('live-time-btn');
+      'use strict';
 
-      function toLocalInputValue(date) {
-        return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-          .toISOString()
-          .slice(0, 16);
+      const skyBox = document.getElementById('sky-box');
+      const canvas = document.getElementById('sky-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const enableCompassBtn = document.getElementById('enable-compass-btn');
+      const fullscreenBtn = document.getElementById('fullscreen-btn');
+      const toggleLabelsBtn = document.getElementById('toggle-labels-btn');
+      const slider = document.getElementById('heading-slider');
+      const headingText = document.getElementById('heading-text');
+      const targetText = document.getElementById('target-text');
+      const needle = document.getElementById('compass-needle');
+
+      const J2000_JD = 2451545.0;
+      const MS_PER_DAY = 86400000;
+
+      // Approximate sky bearings (degrees clockwise from North) for quick night-sky aiming
+      const constellations = [
+        { name: 'Orion', bearing: 180, color: '#93c5fd', pts: [[-45, -18], [40, -14], [-25, 18], [28, 24], [0, 4]] },
+        { name: 'Taurus', bearing: 110, color: '#fde68a', pts: [[-40, -10], [0, 8], [45, -22], [20, 12]] },
+        { name: 'Gemini', bearing: 65, color: '#bae6fd', pts: [[-35, -20], [35, -16], [-25, 22], [30, 20]] },
+        { name: 'Cassiopeia', bearing: 25, color: '#f8fafc', pts: [[-48, 8], [-22, -16], [0, 4], [24, -18], [48, 12]] },
+        { name: 'Cygnus', bearing: 315, color: '#ddd6fe', pts: [[0, -35], [0, 32], [-44, -4], [44, -4]] }
+      ];
+
+      const planets = [
+        { name: 'Mercury', period: 87.97, orbit: 0.14, r: 3.5, color: '#a8a29e' },
+        { name: 'Venus', period: 224.7, orbit: 0.21, r: 5.2, color: '#e5c17d' },
+        { name: 'Earth', period: 365.256, orbit: 0.29, r: 6.0, color: '#3b82f6', moon: 'Moon' },
+        { name: 'Mars', period: 686.98, orbit: 0.38, r: 4.6, color: '#d96b43', moon: 'Phobos' },
+        { name: 'Jupiter', period: 4332.59, orbit: 0.54, r: 11.5, color: '#c9a67a', moon: 'Europa' },
+        { name: 'Saturn', period: 10759.2, orbit: 0.69, r: 9.8, color: '#e2cc98', moon: 'Titan' },
+        { name: 'Uranus', period: 30688.5, orbit: 0.82, r: 7.2, color: '#7dd3fc' },
+        { name: 'Neptune', period: 60195.0, orbit: 0.94, r: 7.0, color: '#4f7df3' }
+      ];
+
+      const state = {
+        headingDeg: 0,
+        pitchDeg: 35,
+        showLabels: true,
+        width: 0,
+        height: 0,
+        dpr: Math.min(window.devicePixelRatio || 1, 2)
+      };
+
+      const cardinals = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+      function formatHeading(deg) {
+        const norm = ((deg % 360) + 360) % 360;
+        const idx = Math.round(norm / 45) % 8;
+        return `${Math.round(norm)}° ${cardinals[idx]}`;
       }
 
-      input.value = toLocalInputValue(new Date());
+      function angularDiff(a, b) {
+        let d = Math.abs(((a - b) % 360 + 540) % 360 - 180);
+        return d;
+      }
 
-      input.addEventListener('change', (e) => {
-        if (e.target.value && window.SolarSystem) {
-          window.SolarSystem.setTime(e.target.value);
+      function updateHeading(deg) {
+        state.headingDeg = ((deg % 360) + 360) % 360;
+        slider.value = String(Math.round(state.headingDeg));
+        headingText.textContent = formatHeading(state.headingDeg);
+        needle.style.transform = `rotate(${-state.headingDeg}deg)`;
+
+        let best = constellations[0];
+        let bestDiff = angularDiff(state.headingDeg, best.bearing);
+        for (const c of constellations) {
+          const diff = angularDiff(state.headingDeg, c.bearing);
+          if (diff < bestDiff) {
+            best = c;
+            bestDiff = diff;
+          }
+        }
+        targetText.textContent = `Aiming: ${best.name} (${best.bearing}°)`;
+      }
+
+      function resize() {
+        const rect = canvas.getBoundingClientRect();
+        state.width = Math.max(1, rect.width);
+        state.height = Math.max(1, rect.height);
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+
+      function draw() {
+        const days = (Date.now() / MS_PER_DAY + 2440587.5) - J2000_JD;
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.54;
+        const maxR = Math.min(state.width, state.height) * 0.43;
+
+        ctx.clearRect(0, 0, state.width, state.height);
+
+        // Background sky dome
+        const skyGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(state.width, state.height) * 0.7);
+        skyGrad.addColorStop(0, '#0c1836');
+        skyGrad.addColorStop(1, '#02040b');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        // Compass ring around Earth-centered view
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Sun at center
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+        ctx.fill();
+
+        let earthPos = { x: cx, y: cy + maxR * 0.29 };
+
+        // Orbits & planets
+        for (const p of planets) {
+          const r = maxR * p.orbit;
+          const angle = (days / p.period) * Math.PI * 2;
+          const px = cx + Math.cos(angle) * r;
+          const py = cy + Math.sin(angle) * r;
+
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(px, py, p.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (p.name === 'Earth') {
+            earthPos = { x: px, y: py };
+            const moonAng = (days / 27.32) * Math.PI * 2;
+            const mx = px + Math.cos(moonAng) * 14;
+            const my = py + Math.sin(moonAng) * 14;
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+            if (state.showLabels) {
+              ctx.fillStyle = '#cbd5e1';
+              ctx.font = '10px "Segoe UI", sans-serif';
+              ctx.fillText('Moon', mx + 5, my + 3);
+            }
+          }
+
+          if (state.showLabels) {
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '600 11px "Segoe UI", sans-serif';
+            ctx.fillText(p.name, px + p.r + 5, py - 3);
+          }
+        }
+
+        // Earth-referenced pointing ray toward current device heading
+        const rayRad = ((state.headingDeg - 90) * Math.PI) / 180;
+        const rayLen = Math.max(state.width, state.height) * 0.65;
+        const endX = earthPos.x + Math.cos(rayRad) * rayLen;
+        const endY = earthPos.y + Math.sin(rayRad) * rayLen;
+
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(earthPos.x, earthPos.y);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Constellation markers around the perimeter relative to heading
+        for (const c of constellations) {
+          const deltaDeg = ((c.bearing - state.headingDeg + 540) % 360) - 180;
+          const screenX = cx + (deltaDeg / 90) * (state.width * 0.42);
+          const screenY = 58;
+          if (screenX < -60 || screenX > state.width + 60) continue;
+
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          c.pts.forEach(([dx, dy], i) => {
+            const x = screenX + dx * 0.65;
+            const y = screenY + dy * 0.55;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+
+          if (state.showLabels) {
+            ctx.fillStyle = c.color;
+            ctx.font = '700 12px "Segoe UI", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${c.name} (${c.bearing}°)`, screenX, screenY - 22);
+            ctx.textAlign = 'left';
+          }
+        }
+
+        requestAnimationFrame(draw);
+      }
+
+      function onOrientation(event) {
+        if (typeof event.webkitCompassHeading === 'number') {
+          updateHeading(event.webkitCompassHeading);
+        } else if (typeof event.alpha === 'number') {
+          updateHeading(360 - event.alpha);
+        }
+      }
+
+      enableCompassBtn.addEventListener('click', async () => {
+        if (
+          typeof DeviceOrientationEvent !== 'undefined' &&
+          typeof DeviceOrientationEvent.requestPermission === 'function'
+        ) {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res !== 'granted') return;
+        }
+        window.addEventListener('deviceorientation', onOrientation, true);
+        enableCompassBtn.textContent = 'Compass Active';
+      });
+
+      fullscreenBtn.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          skyBox.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
         }
       });
 
-      liveBtn.addEventListener('click', () => {
-        input.value = toLocalInputValue(new Date());
-        if (window.SolarSystem) {
-          window.SolarSystem.useLiveTime();
-        }
+      toggleLabelsBtn.addEventListener('click', () => {
+        state.showLabels = !state.showLabels;
       });
+
+      slider.addEventListener('input', (e) => {
+        updateHeading(Number(e.target.value));
+      });
+
+      document.addEventListener('fullscreenchange', resize);
+      window.addEventListener('resize', resize);
+
+      resize();
+      updateHeading(0);
+      requestAnimationFrame(draw);
     })();
   </script>
 </body>
